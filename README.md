@@ -6,8 +6,9 @@ the UAE and automatically sends new matching vacancies every **30 minutes**.
 **Categories:** 💻 Technology/IT · 💼 Sales · 🎧 Customer Service · ☎️ Call Center
 **Locations:** Dubai, Abu Dhabi, Sharjah, Ajman, Ras Al Khaimah, Fujairah,
 Umm Al Quwain, and Remote (UAE)
-**Sources:** LinkedIn Jobs, Indeed UAE, NaukriGulf — via **official APIs /
-authorized feeds only** (see [Job providers](#job-providers-official-apis-only)).
+**Sources:** GulfJobSites (free public JSON API, works out of the box),
+LinkedIn Jobs, Indeed UAE, NaukriGulf — via **official APIs / authorized
+feeds only** (see [Job providers](#job-providers-official-apis-only)).
 
 ## Features
 
@@ -37,7 +38,8 @@ Telegram ──► BotModule (Telegraf) ──► Users / Jobs / Alerts services
 BullMQ repeatable job (*/30 * * * *)      │
         │                                 │
         ▼                                 │
-JobFetchProcessor ─► ProvidersService ─► LinkedIn / Indeed / NaukriGulf adapters
+JobFetchProcessor ─► ProvidersService ─► GulfJobSites / LinkedIn / Indeed /
+        │                                 NaukriGulf adapters
         │                                 (official APIs only, retry + throttle)
         ├─► JobsService.ingest (fingerprint dedupe, upsert)
         ├─► JobsService.expireStaleJobs
@@ -140,6 +142,8 @@ You still need PostgreSQL and Redis running somewhere; the quickest way is
 | `LINKEDIN_API_BASE_URL` / `LINKEDIN_API_KEY` | | Official LinkedIn partner API access |
 | `INDEED_API_BASE_URL` / `INDEED_API_KEY` | | Official Indeed partner API access |
 | `NAUKRIGULF_API_BASE_URL` / `NAUKRIGULF_API_KEY` | | Official NaukriGulf partner/feed access |
+| `GULFJOBSITES_ENABLED` | | GulfJobSites source on/off (default `true`; no key needed) |
+| `GULFJOBSITES_API_BASE_URL` | | Override GulfJobSites API base (default `https://gulfjobsites.com/uae/api`) |
 | `PROVIDER_TIMEOUT_MS` | | Per-request timeout (default 15000) |
 | `PROVIDER_MAX_RETRIES` | | Retries with exponential backoff (default 3) |
 | `PROVIDER_MIN_INTERVAL_MS` | | Min interval between provider requests (default 1000) |
@@ -163,6 +167,30 @@ you configure:
 | LinkedIn Jobs | LinkedIn Talent Solutions / Job Posting API partner program, or a licensed aggregator | `LINKEDIN_API_BASE_URL`, `LINKEDIN_API_KEY` |
 | Indeed UAE | Indeed Publisher / Job Sync API partner program, or a licensed aggregator | `INDEED_API_BASE_URL`, `INDEED_API_KEY` |
 | NaukriGulf | NaukriGulf partner / feed access, or a licensed aggregator | `NAUKRIGULF_API_BASE_URL`, `NAUKRIGULF_API_KEY` |
+| GulfJobSites | Free public read-only JSON API — no account, no key | `GULFJOBSITES_ENABLED` (default on), optional `GULFJOBSITES_API_BASE_URL` |
+
+### GulfJobSites (enabled by default)
+
+[GulfJobSites](https://gulfjobsites.com/uae/api/) publishes a free,
+read-only JSON API for UAE jobs, so this source works with **zero
+configuration** — no new accounts or keys. Category mapping: Tech →
+`software-engineering` + `information-technology`, Sales →
+`sales-business-development`, Customer Service → `customer-service`,
+Call Center → `customer-service` with a `call center` keyword query.
+Coverage is strongest for Sales and Customer Service; Tech listings are
+thin (often only a handful per week), and the API publishes no salary or
+experience fields.
+
+Their terms are respected by design ("search, don't copy"): every job
+card links the original GulfJobSites URL (kept verbatim, including their
+utm attribution), job summaries/descriptions are **never stored**, and
+GulfJobSites rows are purged from the database 14 days after their
+posted date. One 30-minute fetch cycle makes at most **25 requests**
+(5 functions × up to 5 pages of 10, stopping early when there are no
+more pages) — at most 50/hour against their 600 requests/hour limit.
+The API may stop without notice; if it does, the source is marked
+temporarily unavailable and the bot continues with the other sources.
+Disable it any time with `GULFJOBSITES_ENABLED=false`.
 
 Each adapter documents the JSON response shape it expects at the top of its
 file (`src/providers/*.provider.ts`). If your aggregator returns a different
@@ -304,8 +332,9 @@ Step-by-step guide in Egyptian Arabic:
 │   ├── common/                  # constants, NormalizedJob, fingerprint,
 │   │                            # matching/freshness logic (+ tests)
 │   ├── providers/               # JobProvider interface, base HTTP provider
-│   │                            # (retry/backoff/throttle), LinkedIn / Indeed /
-│   │                            # NaukriGulf adapters, orchestration service
+│   │                            # (retry/backoff/throttle), GulfJobSites /
+│   │                            # LinkedIn / Indeed / NaukriGulf adapters,
+│   │                            # orchestration service
 │   ├── jobs/                    # ingest+dedupe, search+pagination, expiry
 │   ├── users/                   # Telegram users, preferences, saved jobs
 │   ├── alerts/                  # alert CRUD (create/pause/resume/delete)

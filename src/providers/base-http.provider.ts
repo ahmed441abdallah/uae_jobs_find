@@ -26,7 +26,7 @@ export abstract class BaseHttpProvider implements JobProvider {
 
   protected constructor(
     configService: ConfigService<AppConfig, true>,
-    configKey: 'linkedin' | 'indeed' | 'naukrigulf',
+    configKey: 'linkedin' | 'indeed' | 'naukrigulf' | 'gulfjobsites',
     loggerName: string,
   ) {
     this.logger = new Logger(loggerName);

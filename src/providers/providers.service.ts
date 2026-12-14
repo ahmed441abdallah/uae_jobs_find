@@ -58,7 +58,7 @@ export class ProvidersService {
 
     if (!provider.isConfigured()) {
       this.logger.warn(
-        `${provider.displayName} is not configured (missing API base URL/key); ` +
+        `${provider.displayName} is not configured (missing API base URL/key, or disabled); ` +
           'marking source temporarily unavailable and continuing.',
       );
       await this.prisma.jobSource.update({

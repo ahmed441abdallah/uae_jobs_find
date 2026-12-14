@@ -294,6 +294,7 @@ async function main(): Promise<void> {
     { name: JobSourceName.LINKEDIN, displayName: 'LinkedIn' },
     { name: JobSourceName.INDEED, displayName: 'Indeed' },
     { name: JobSourceName.NAUKRIGULF, displayName: 'NaukriGulf' },
+    { name: JobSourceName.GULFJOBSITES, displayName: 'GulfJobSites' },
   ];
   for (const source of sources) {
     await prisma.jobSource.upsert({

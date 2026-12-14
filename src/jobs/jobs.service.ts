@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Job, JobCategory } from '@prisma/client';
+import { Job, JobCategory, JobSourceName } from '@prisma/client';
 import { byFreshness } from '../common/matching';
 import { jobFingerprint } from '../common/fingerprint';
 import { NormalizedJob } from '../common/normalized-job.interface';
@@ -204,7 +204,16 @@ export class JobsService {
     return this.prisma.job.findUnique({ where: { id } });
   }
 
-  /** Mark jobs past their expiry (or unseen for 14 days) inactive. */
+  /**
+   * Mark jobs past their expiry (or unseen for 14 days) inactive.
+   *
+   * GulfJobSites rows are additionally PURGED (deleted) 14 days after
+   * their posted date: their terms say "search, don't copy", so we do
+   * not retain their listings beyond a short working window. They fall
+   * outside the 7-day fetch window by then, so deduplication is not
+   * harmed. Deleting cascades to saved_jobs / sent_notifications rows
+   * for those jobs. Other sources keep the mark-inactive behaviour.
+   */
   async expireStaleJobs(): Promise<number> {
     const now = new Date();
     const unseenCutoff = new Date(now.getTime() - 14 * 86400000);
@@ -218,6 +227,19 @@ export class JobsService {
     if (result.count > 0) {
       this.logger.log(`Marked ${result.count} stale/expired jobs inactive`);
     }
-    return result.count;
+
+    const purged = await this.prisma.job.deleteMany({
+      where: {
+        source: JobSourceName.GULFJOBSITES,
+        postedAt: { lt: unseenCutoff },
+      },
+    });
+    if (purged.count > 0) {
+      this.logger.log(
+        `Purged ${purged.count} GulfJobSites jobs posted over 14 days ago ` +
+          '(source terms: search, don\'t copy)',
+      );
+    }
+    return result.count + purged.count;
   }
 }

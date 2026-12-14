@@ -27,6 +27,7 @@ const SOURCE_LABELS: Record<Job['source'], string> = {
   LINKEDIN: 'LinkedIn',
   INDEED: 'Indeed',
   NAUKRIGULF: 'NaukriGulf',
+  GULFJOBSITES: 'GulfJobSites',
 };
 
 /** Render one job as a Telegram HTML card. */

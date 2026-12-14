@@ -76,3 +76,10 @@ services:
         sync: false
       - key: NAUKRIGULF_API_KEY
         sync: false
+      # --- GulfJobSites: free public API, no key/account needed ---
+      # Enabled by default; set to "false" in the dashboard to turn
+      # this source off without a code change.
+      - key: GULFJOBSITES_ENABLED
+        value: "true"
+      - key: GULFJOBSITES_API_BASE_URL
+        value: https://gulfjobsites.com/uae/api

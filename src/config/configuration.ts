@@ -9,6 +9,18 @@ export interface ProviderConfig {
   configured: boolean;
 }
 
+/**
+ * GulfJobSites needs no API key (free read-only JSON API), so unlike the
+ * partner providers it is configured out of the box: `configured` is true
+ * unless explicitly disabled with GULFJOBSITES_ENABLED=false.
+ */
+export interface GulfJobSitesConfig extends ProviderConfig {
+  enabled: boolean;
+}
+
+export const GULFJOBSITES_DEFAULT_BASE_URL =
+  'https://gulfjobsites.com/uae/api';
+
 export interface AppConfig {
   nodeEnv: string;
   port: number;
@@ -43,6 +55,7 @@ export interface AppConfig {
     linkedin: ProviderConfig;
     indeed: ProviderConfig;
     naukrigulf: ProviderConfig;
+    gulfjobsites: GulfJobSitesConfig;
   };
   providerHttp: {
     timeoutMs: number;
@@ -57,6 +70,16 @@ function provider(baseUrl: string | undefined, apiKey: string | undefined): Prov
   const url = (baseUrl ?? '').trim();
   const key = (apiKey ?? '').trim();
   return { baseUrl: url, apiKey: key, configured: url.length > 0 && key.length > 0 };
+}
+
+function gulfJobSites(): GulfJobSitesConfig {
+  const enabled =
+    process.env.GULFJOBSITES_ENABLED !== 'false' &&
+    process.env.GULFJOBSITES_ENABLED !== '0';
+  const baseUrl =
+    (process.env.GULFJOBSITES_API_BASE_URL ?? '').trim() ||
+    GULFJOBSITES_DEFAULT_BASE_URL;
+  return { baseUrl, apiKey: '', enabled, configured: enabled };
 }
 
 export default (): AppConfig => ({
@@ -86,6 +109,7 @@ export default (): AppConfig => ({
       process.env.NAUKRIGULF_API_BASE_URL,
       process.env.NAUKRIGULF_API_KEY,
     ),
+    gulfjobsites: gulfJobSites(),
   },
   providerHttp: {
     timeoutMs: parseInt(process.env.PROVIDER_TIMEOUT_MS ?? '15000', 10),

@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-uae_jobs}
+      POSTGRES_USER: ${POSTGRES_USER:-uae_jobs}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-uae_jobs_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-uae_jobs} -d ${POSTGRES_DB:-uae_jobs}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # Uncomment to expose Postgres for local tools (psql, Prisma Studio):
+    # ports:
+    #   - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-uae_jobs}:${POSTGRES_PASSWORD:-uae_jobs_password}@postgres:5432/${POSTGRES_DB:-uae_jobs}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      BOT_LAUNCH_UPDATES: "true"
+    ports:
+      - "${PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  worker:
+    build: .
+    restart: unless-stopped
+    # The worker runs the BullMQ processor (fetch every 30 minutes +
+    # alert notifications). It must not consume Telegram updates.
+    command: ["node", "dist/worker.js"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-uae_jobs}:${POSTGRES_PASSWORD:-uae_jobs_password}@postgres:5432/${POSTGRES_DB:-uae_jobs}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      BOT_LAUNCH_UPDATES: "false"
+      RUN_MIGRATIONS: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      app:
+        condition: service_started
+
+volumes:
+  postgres_data:
+  redis_data:

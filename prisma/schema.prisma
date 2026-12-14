@@ -1,0 +1,208 @@
+// UAE Jobs Telegram Bot — database schema
+// Tables: users, user_preferences, job_alerts, jobs, job_sources,
+//         saved_jobs, sent_notifications, search_logs
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum JobCategory {
+  TECH
+  SALES
+  CUSTOMER_SERVICE
+  CALL_CENTER
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  REMOTE
+}
+
+enum ExperienceLevel {
+  FRESHER
+  ONE_TO_THREE
+  THREE_PLUS
+}
+
+enum JobSourceName {
+  LINKEDIN
+  INDEED
+  NAUKRIGULF
+}
+
+enum SourceStatus {
+  AVAILABLE
+  UNAVAILABLE
+  NOT_CONFIGURED
+}
+
+enum AlertStatus {
+  ACTIVE
+  PAUSED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  telegramId   BigInt   @unique
+  username     String?
+  firstName    String?
+  lastName     String?
+  languageCode String?
+  isBlocked    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  preferences       UserPreference?
+  alerts            JobAlert[]
+  savedJobs         SavedJob[]
+  sentNotifications SentNotification[]
+
+  @@map("users")
+}
+
+model UserPreference {
+  id               String           @id @default(cuid())
+  userId           String           @unique
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category         JobCategory?
+  city             String? // null = all UAE
+  experienceLevel  ExperienceLevel?
+  employmentType   EmploymentType?
+  minSalary        Int? // AED / month
+  maxSalary        Int? // AED / month
+  postedWithinDays Int              @default(7)
+  alertsEnabled    Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@map("user_preferences")
+}
+
+model JobAlert {
+  id               String           @id @default(cuid())
+  userId           String
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String
+  category         JobCategory?
+  keywords         String[]         @default([])
+  city             String? // null = all UAE
+  experienceLevel  ExperienceLevel?
+  employmentType   EmploymentType?
+  minSalary        Int?
+  maxSalary        Int?
+  postedWithinDays Int              @default(7)
+  status           AlertStatus      @default(ACTIVE)
+  lastNotifiedAt   DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([userId, status])
+  @@map("job_alerts")
+}
+
+model Job {
+  id              String           @id @default(cuid())
+  // Cross-source deduplication fingerprint:
+  // sha256(normalized title | normalized company | normalized city)
+  fingerprint     String           @unique
+  title           String
+  company         String
+  category        JobCategory
+  roleKeyword     String? // matched role keyword, e.g. "Frontend Developer"
+  city            String // Dubai, Abu Dhabi, ..., or "Remote"
+  isRemote        Boolean          @default(false)
+  experienceLevel ExperienceLevel?
+  experienceText  String? // raw text from source, e.g. "2-4 years"
+  employmentType  EmploymentType?
+  salaryMin       Int? // AED / month
+  salaryMax       Int? // AED / month
+  salaryText      String? // raw text from source, e.g. "AED 6,000 - 8,000"
+  description     String?
+  applyUrl        String
+  source          JobSourceName
+  sourceJobId     String? // id on the original platform
+  postedAt        DateTime
+  expiresAt       DateTime?
+  isActive        Boolean          @default(true)
+  firstSeenAt     DateTime         @default(now())
+  lastSeenAt      DateTime         @default(now())
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  savedBy           SavedJob[]
+  sentNotifications SentNotification[]
+
+  @@index([category, isActive, postedAt])
+  @@index([city, isActive, postedAt])
+  @@index([source, sourceJobId])
+  @@map("jobs")
+}
+
+model JobSource {
+  id              String        @id @default(cuid())
+  name            JobSourceName @unique
+  displayName     String
+  status          SourceStatus  @default(NOT_CONFIGURED)
+  lastCheckedAt   DateTime?
+  lastSuccessAt   DateTime?
+  lastError       String?
+  totalJobsFetched Int          @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  searchLogs SearchLog[]
+
+  @@map("job_sources")
+}
+
+model SavedJob {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, jobId])
+  @@index([userId, createdAt])
+  @@map("saved_jobs")
+}
+
+model SentNotification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  alertId   String? // alert that triggered the notification, if any
+  sentAt    DateTime @default(now())
+
+  // A job is never sent to the same user twice.
+  @@unique([userId, jobId])
+  @@index([userId, sentAt])
+  @@map("sent_notifications")
+}
+
+model SearchLog {
+  id           String     @id @default(cuid())
+  sourceId     String?
+  source       JobSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  sourceName   JobSourceName
+  query        String? // category/keyword query that was run
+  status       String // SUCCESS | FAILED | SKIPPED_NOT_CONFIGURED
+  jobsFound    Int        @default(0)
+  jobsInserted Int        @default(0)
+  errorMessage String?
+  durationMs   Int?
+  createdAt    DateTime   @default(now())
+
+  @@index([sourceName, createdAt])
+  @@map("search_logs")
+}

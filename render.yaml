@@ -25,7 +25,7 @@ services:
     plan: free
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    dockerCommand: node dist/main-combined.js
+    dockerCommand: ./docker-entrypoint.sh node dist/main-combined.js
     healthCheckPath: /health
     autoDeploy: true
     envVars:

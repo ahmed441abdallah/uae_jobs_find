@@ -1,0 +1,78 @@
+# Render Blueprint — fully free, no-credit-card deployment.
+#
+# One free web service runs everything in a single process
+# (src/main-combined.ts): Telegram webhook receiver + admin/health
+# API + BullMQ worker (30-minute fetch + notifications).
+# Database: Neon free PostgreSQL. Redis: Upstash free Redis.
+#
+# Deploy: push this repo to GitHub, then in Render choose
+# "New +" -> "Blueprint" and select the repo. Render will ask for
+# the sync:false values below in the dashboard. Full step-by-step
+# guide (Arabic): دليل-النشر-المجاني.md
+#
+# Notes:
+# - Do NOT set PORT: Render injects it automatically and the app
+#   listens on process.env.PORT.
+# - The Docker entrypoint runs `prisma migrate deploy` on startup,
+#   then execs the dockerCommand below.
+# - After the first deploy, set TELEGRAM_WEBHOOK_DOMAIN to your
+#   Render URL (https://<service-name>.onrender.com) and redeploy
+#   so the bot registers its webhook.
+services:
+  - type: web
+    name: uae-jobs-telegram-bot
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: node dist/main-combined.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # --- Fixed values for single-process webhook mode ---
+      - key: NODE_ENV
+        value: production
+      - key: TELEGRAM_MODE
+        value: webhook
+      - key: TELEGRAM_WEBHOOK_PATH
+        value: /telegram/webhook
+      - key: BOT_LAUNCH_UPDATES
+        value: "true"
+      - key: RUN_WORKER_IN_PROCESS
+        value: "true"
+      - key: FETCH_ON_STARTUP
+        value: "true"
+      # --- Secrets: set these in the Render dashboard only ---
+      # Bot token from @BotFather. Never commit it, never paste it
+      # anywhere except Render's Environment tab.
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      # https://<service-name>.onrender.com (set after first deploy)
+      - key: TELEGRAM_WEBHOOK_DOMAIN
+        sync: false
+      # Any long random string; Telegram echoes it back on webhooks.
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      # Neon connection string (direct/non-pooled, with sslmode=require)
+      - key: DATABASE_URL
+        sync: false
+      # Upstash Redis URL, e.g. rediss://default:password@host:6379
+      - key: REDIS_URL
+        sync: false
+      # Long random string protecting /admin/*
+      - key: ADMIN_API_KEY
+        sync: false
+      # --- Optional: official job-provider API access ---
+      # Leave empty to run with that source marked unavailable.
+      - key: LINKEDIN_API_BASE_URL
+        sync: false
+      - key: LINKEDIN_API_KEY
+        sync: false
+      - key: INDEED_API_BASE_URL
+        sync: false
+      - key: INDEED_API_KEY
+        sync: false
+      - key: NAUKRIGULF_API_BASE_URL
+        sync: false
+      - key: NAUKRIGULF_API_KEY
+        sync: false

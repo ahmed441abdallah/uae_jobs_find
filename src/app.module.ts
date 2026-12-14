@@ -12,10 +12,17 @@ import { QueueModule } from './queue/queue.module';
 import { UsersModule } from './users/users.module';
 
 /**
- * Main application: Telegram bot + REST admin/health API + scheduler.
- * The BullMQ processor is registered here too, so a single process can
- * run everything; in Docker the worker runs as its own service.
+ * Main application: Telegram bot + REST admin/health API.
+ *
+ * The BullMQ processor + scheduler (QueueModule) run in this process
+ * by default, so a single process does everything — this is what the
+ * Docker Compose `app` service and the single-service free-tier
+ * deployment (src/main-combined.ts) rely on. Set
+ * RUN_WORKER_IN_PROCESS=false for an API-only process next to a
+ * separate worker (src/worker.ts).
  */
+const runWorkerInProcess = process.env.RUN_WORKER_IN_PROCESS !== 'false';
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -29,7 +36,7 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     AlertsModule,
     BotModule,
-    QueueModule,
+    ...(runWorkerInProcess ? [QueueModule] : []),
     AdminModule,
     HealthModule,
   ],

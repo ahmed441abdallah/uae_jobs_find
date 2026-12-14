@@ -51,6 +51,7 @@ Two processes share one codebase:
 | --- | --- | --- |
 | `app` | `src/main.ts` | Telegram bot (polling or webhook) + REST API + scheduler |
 | `worker` | `src/worker.ts` | BullMQ processor: fetch → dedupe → expire → notify |
+| `combined` | `src/main-combined.ts` | Single process: app + worker (free-tier deployment) |
 
 The worker sets `BOT_LAUNCH_UPDATES=false` so it never competes with the app
 for Telegram updates; it only *sends* messages through the Bot API.
@@ -132,7 +133,9 @@ You still need PostgreSQL and Redis running somewhere; the quickest way is
 | `TELEGRAM_WEBHOOK_SECRET` | | Shared secret verified on webhook calls |
 | `BOT_LAUNCH_UPDATES` | | `false` = sender-only process (worker) |
 | `DATABASE_URL` | ✅ | PostgreSQL connection string |
-| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_DB` | | Redis for BullMQ |
+| `REDIS_URL` | | Full Redis URL (e.g. Upstash `rediss://…`, TLS auto); takes precedence over the `REDIS_HOST`… values |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_DB` | | Redis for BullMQ (local Docker) |
+| `RUN_WORKER_IN_PROCESS` | | `true` (default) = app also runs the BullMQ processor + scheduler; `false` = API-only app |
 | `ADMIN_API_KEY` | | Key required in `x-admin-api-key` header for `/admin/*` |
 | `LINKEDIN_API_BASE_URL` / `LINKEDIN_API_KEY` | | Official LinkedIn partner API access |
 | `INDEED_API_BASE_URL` / `INDEED_API_KEY` | | Official Indeed partner API access |
@@ -268,6 +271,22 @@ jobs; the repeatable schedule is registered once by job id). Keep a single
 `app` replica in polling mode; in webhook mode you can scale `app` behind a
 load balancer.
 
+## Deployment (fully free, no credit card)
+
+One **Render** free web service + **Neon** free PostgreSQL + **Upstash**
+free Redis runs the whole bot 24/7 at $0. A single process
+(`src/main-combined.ts`, `npm run start:combined`) serves the Telegram
+webhook + admin/health API **and** runs the BullMQ worker
+(`RUN_WORKER_IN_PROCESS=true`); `REDIS_URL` accepts Upstash `rediss://`
+URLs with TLS. The included [`render.yaml`](render.yaml) Blueprint wires
+it up: push to GitHub, create a Blueprint on Render, fill the secret env
+vars in the dashboard, set `TELEGRAM_WEBHOOK_DOMAIN` to the Render URL,
+and add a free UptimeRobot monitor on `/health` (5-minute interval) so
+the free service does not sleep.
+
+Step-by-step guide in Egyptian Arabic:
+[دليل-النشر-المجاني.md](دليل-النشر-المجاني.md)
+
 ## Project structure
 
 ```
@@ -277,6 +296,7 @@ load balancer.
 │   └── seed.ts                  # sample UAE jobs, sources, demo user/alert
 ├── src/
 │   ├── main.ts                  # app entrypoint (bot + API)
+│   ├── main-combined.ts         # single-process entrypoint (app + worker)
 │   ├── worker.ts                # worker entrypoint (BullMQ processor)
 │   ├── app.module.ts / worker.module.ts
 │   ├── config/                  # typed env configuration + validation

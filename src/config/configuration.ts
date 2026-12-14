@@ -21,11 +21,23 @@ export interface AppConfig {
   };
   databaseUrl: string;
   redis: {
+    /**
+     * Full connection URL (e.g. rediss://default:password@host:6379 from
+     * Upstash). When set it takes precedence over host/port/password/db.
+     */
+    url: string;
     host: string;
     port: number;
     password: string | undefined;
     db: number;
   };
+  /**
+   * When true (default), the HTTP app process also runs the BullMQ
+   * processor + scheduler, so a single process does everything
+   * (required on single-service free tiers such as Render). Set to
+   * false only for an API-only process next to a separate worker.
+   */
+  runWorkerInProcess: boolean;
   adminApiKey: string;
   providers: {
     linkedin: ProviderConfig;
@@ -59,11 +71,13 @@ export default (): AppConfig => ({
   },
   databaseUrl: process.env.DATABASE_URL ?? '',
   redis: {
+    url: (process.env.REDIS_URL ?? '').trim(),
     host: process.env.REDIS_HOST ?? 'localhost',
     port: parseInt(process.env.REDIS_PORT ?? '6379', 10),
     password: process.env.REDIS_PASSWORD || undefined,
     db: parseInt(process.env.REDIS_DB ?? '0', 10),
   },
+  runWorkerInProcess: process.env.RUN_WORKER_IN_PROCESS !== 'false',
   adminApiKey: process.env.ADMIN_API_KEY ?? '',
   providers: {
     linkedin: provider(process.env.LINKEDIN_API_BASE_URL, process.env.LINKEDIN_API_KEY),

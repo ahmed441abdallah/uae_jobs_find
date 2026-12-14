@@ -5,6 +5,7 @@ import { JobsModule } from '../jobs/jobs.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { ProvidersModule } from '../providers/providers.module';
 import { AppConfig } from '../config/configuration';
+import { buildRedisConnectionOptions } from '../config/redis';
 import { JobFetchProcessor } from './job-fetch.processor';
 import { JOB_FETCH_QUEUE } from './queue.constants';
 import { SchedulerService } from './scheduler.service';
@@ -23,12 +24,9 @@ import { SchedulerService } from './scheduler.service';
       useFactory: (config: ConfigService<AppConfig, true>) => {
         const redis = config.get('redis', { infer: true });
         return {
-          connection: {
-            host: redis.host,
-            port: redis.port,
-            password: redis.password,
-            db: redis.db,
-          },
+          // REDIS_URL (Upstash rediss://…) wins over host/port; see
+          // src/config/redis.ts.
+          connection: buildRedisConnectionOptions(redis),
         };
       },
     }),

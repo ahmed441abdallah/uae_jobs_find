@@ -83,7 +83,8 @@ export class BotService
   private readonly pageSize: number;
   private readonly sessions = new Map<number, SearchSession>();
   private readonly lastActionAt = new Map<number, number>();
-  private launched = false;
+  /** True only when long polling was actually launched in this process. */
+  private pollingLaunched = false;
 
   constructor(
     private readonly configService: ConfigService<AppConfig, true>,
@@ -108,23 +109,75 @@ export class BotService
     }
     if (telegram.mode === 'webhook') {
       const url = `${telegram.webhookDomain.replace(/\/$/, '')}${telegram.webhookPath}`;
-      await this.bot.telegram.setWebhook(url, {
-        secret_token: telegram.webhookSecret || undefined,
-      });
-      this.logger.log(`Telegram webhook set to ${url}`);
+      // Fire-and-forget with retries: a transient Telegram/network failure
+      // at boot must never crash the process (it failed the first Render
+      // deploy). The HTTP server, scheduler and worker keep running; the
+      // webhook can also be re-registered on the next restart.
+      void this.registerWebhookWithRetry(url, telegram.webhookSecret);
     } else {
       // Long polling; launch() resolves when the bot stops, so don't await.
+      this.pollingLaunched = true;
       void this.bot.launch().catch((error: Error) => {
-        this.logger.error(`Telegram polling failed: ${error.message}`);
+        this.logger.error(
+          `Telegram polling failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
       });
       this.logger.log('Telegram bot started (long polling)');
     }
-    this.launched = true;
+  }
+
+  /**
+   * Registers the Telegram webhook with a few retries and backoff.
+   * Never throws: final failure is logged as an error and startup
+   * continues without the webhook.
+   */
+  private async registerWebhookWithRetry(
+    url: string,
+    webhookSecret: string,
+  ): Promise<void> {
+    const delaysMs = [2000, 5000, 10000];
+    for (let attempt = 1; attempt <= delaysMs.length + 1; attempt++) {
+      try {
+        await this.bot.telegram.setWebhook(url, {
+          secret_token: webhookSecret || undefined,
+        });
+        this.logger.log(`Telegram webhook set to ${url}`);
+        return;
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : String(error);
+        if (attempt > delaysMs.length) {
+          this.logger.error(
+            `Failed to set Telegram webhook to ${url} after ${attempt} attempts: ${message}. ` +
+              'Continuing startup without webhook registration; it will be retried on next restart.',
+          );
+          return;
+        }
+        const delay = delaysMs[attempt - 1];
+        this.logger.warn(
+          `Setting Telegram webhook failed (attempt ${attempt}): ${message}. Retrying in ${delay / 1000}s…`,
+        );
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
   }
 
   async onModuleDestroy(): Promise<void> {
-    if (this.launched) {
-      this.bot.stop('SIGTERM');
+    // bot.stop() throws "Bot is not running!" unless polling was launched
+    // (webhook mode / sender-only worker). Only stop polling, and never
+    // let shutdown throw.
+    if (this.pollingLaunched) {
+      try {
+        this.bot.stop('SIGTERM');
+      } catch (error) {
+        this.logger.warn(
+          `Bot stop during shutdown failed: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
     }
   }
 
